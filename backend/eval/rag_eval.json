@@ -1,0 +1,19 @@
+[
+ {"q": "What is the emergency bed allocation policy?", "doc": "bed_allocation_policy.md"},
+ {"q": "Which beds are reserved for emergency admissions?", "doc": "bed_allocation_policy.md"},
+ {"q": "What happens when a ward is above 90 percent occupancy?", "doc": "bed_allocation_policy.md"},
+ {"q": "How long can a patient board in the emergency department before escalation?", "doc": "bed_allocation_policy.md"},
+ {"q": "What are the triage priority levels?", "doc": "emergency_triage.md"},
+ {"q": "How quickly must a HIGH priority patient be seen?", "doc": "emergency_triage.md"},
+ {"q": "When should the fast-track stream start in emergency?", "doc": "emergency_triage.md"},
+ {"q": "How often is a waiting patient re-triaged?", "doc": "emergency_triage.md"},
+ {"q": "When do discharges happen during the day?", "doc": "discharge_policy.md"},
+ {"q": "What must be done before a patient is discharged?", "doc": "discharge_policy.md"},
+ {"q": "How is a bed released after discharge?", "doc": "discharge_policy.md"},
+ {"q": "Can a patient be rebooked if they arrive late for an appointment?", "doc": "appointment_policy.md"},
+ {"q": "What is a no-show and how is it handled?", "doc": "appointment_policy.md"},
+ {"q": "Do appointments take priority over emergencies?", "doc": "appointment_policy.md"},
+ {"q": "Emergency waiting time is high. What does policy recommend when doctors are reduced?", "doc": "patient_flow_policy.md"},
+ {"q": "What is the escalation level for a critical bottleneck?", "doc": "patient_flow_policy.md"},
+ {"q": "What causes high waiting times and how should the duty manager respond?", "doc": "patient_flow_policy.md"}
+]
