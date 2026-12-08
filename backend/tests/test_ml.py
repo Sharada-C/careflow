@@ -183,7 +183,31 @@ def test_wait_time_for_a_queued_patient(client, login, db, department, doctor, m
     advance(p.id, E.QUEUED, priority="HIGH")
     r = client.post("/api/predictions/wait-time", json={"patient_id": p.id}, headers=login(Role.DOCTOR))
     assert r.status_code == 200 and r.json()["priority"] == "HIGH"
-    assert r.json()["inputs"]["queue_length"] == 1.0           # live value
+    assert r.json()["inputs"]["queue_length"] == 0.0           # nobody is ahead of a lone patient
+
+
+def test_wait_time_counts_only_patients_ahead(client, login, db, department, doctor, make_patient,
+                                              advance, model_dir):
+    """Regression: queue_length used to be the whole queue, so the first patient in a queue of
+    three was predicted as if three people were ahead."""
+    from app.models.enums import FlowEventType as E
+    registry.save_bundle("wait_time", wait_model.train_from_rows(
+        [wait_model.Row(r.queued, department.id, r.priority, r.queue_ahead, r.doctors,
+                        r.arrivals_prev_hour, r.wait) for r in fake_rows()])["bundle"])
+    patients = [make_patient() for _ in range(3)]
+    for p in patients:
+        advance(p.id, E.QUEUED)
+    h = login(Role.STAFF)
+    ahead = []
+    for p in patients:
+        r = client.post("/api/predictions/wait-time", json={"patient_id": p.id}, headers=h)
+        assert r.status_code == 200, r.text
+        ahead.append(r.json()["inputs"]["queue_length"])
+        assert r.json()["input_sources"]["queue_length"] == "live"
+    assert ahead == [0.0, 1.0, 2.0]
+    # A hypothetical new arrival joins behind all three.
+    r = client.post("/api/predictions/wait-time", json={"department_id": department.id}, headers=h)
+    assert r.json()["inputs"]["queue_length"] == 3.0
 
 
 def test_bed_demand_api(client, login, db, department, model_dir):

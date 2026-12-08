@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import as_utc, utcnow
@@ -50,7 +50,17 @@ def predict_wait(db: Session, req: WaitTimeRequest, now: datetime | None = None)
         raise BusinessError("Department not found", 404)
     priority = priority or "NORMAL"
 
+    # The model was trained on "patients ahead": people queued earlier and still waiting. For a
+    # patient already in the queue that is NOT the whole queue (which includes them and everyone
+    # behind them). A brand-new arrival (department_id only) is behind everyone waiting.
     live_q = an.queue_lengths_now(db).get(dept_id, 0)
+    if req.patient_id is not None:
+        live_q = db.scalar(select(func.count()).select_from(QueueEntry).where(
+            QueueEntry.department_id == dept_id,
+            QueueEntry.status == QueueStatus.WAITING.value,
+            or_(QueueEntry.arrival_time < entry.arrival_time,
+                and_(QueueEntry.arrival_time == entry.arrival_time, QueueEntry.id < entry.id)),
+        )) or 0
     live_docs = an.doctors_on_duty_now(db).get(dept_id, 0)
     recent = an.fetch_visits(db, now - timedelta(hours=2), now + timedelta(seconds=1))
     live_arr = sum(1 for v in recent if v.queue_dept == dept_id and v.queued
