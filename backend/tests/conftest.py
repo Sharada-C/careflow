@@ -6,6 +6,11 @@ import tempfile
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or (
     f"sqlite:///{tempfile.mkdtemp()}/test.db"
 )
+# Run PostgreSQL sessions in a non-UTC timezone. PostgreSQL returns aware datetimes in the session
+# timezone, so code or tests that treat them as UTC (e.g. `.replace(tzinfo=UTC)` or `.hour`
+# without `as_utc`) pass on a UTC database and fail on any other. CI's database is UTC, so without
+# this the bug would only show up on a developer's machine. SQLite ignores it.
+os.environ["PGTZ"] = "Asia/Kolkata"
 os.environ["JWT_SECRET"] = "test-only-secret-" + "x" * 32
 os.environ["SEED_DEMO_PASSWORD"] = ""
 

@@ -32,7 +32,7 @@ services:
     volumes:
       - models:/srv/models          # trained ML models survive container rebuilds
     ports:
-      - "8001:8000"
+      - "${API_PORT:-8000}:8000"        # set API_PORT in .env if 8000 is already in use
 
   # Optional local LLM. Start with:  docker compose --profile ai up -d
   # then pull models once:  docker compose exec ollama ollama pull llama3.2

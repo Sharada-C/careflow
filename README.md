@@ -4,23 +4,24 @@ AI-assisted hospital operations and patient-flow platform: patient flow tracking
 analytics, wait-time and bed-demand prediction, bottleneck detection, and a policy-grounded
 RAG assistant. **All data is synthetic. No real patient data is ever used.**
 
-> FastAPI backend (auth/RBAC, hospital operations,
-> synthetic data, analytics, bottleneck detection, alerts, two ML models, policy RAG, assistant) and a
-> React dashboard. See "What is verified" below for exactly what was and was not tested.
+> A FastAPI backend (auth and role-based access, hospital operations, synthetic data, analytics,
+> bottleneck detection, alerts, two ML models, policy RAG, an operations assistant) and a React
+> dashboard. "What is verified" below says exactly what the tests cover and what they do not.
 
 ## Quick start
 
 ```bash
 cp .env.example .env        # then set POSTGRES_PASSWORD and JWT_SECRET
 docker compose up --build   # dashboard http://localhost:3000, API docs http://localhost:8000/docs
+                            # (port 8000 taken? set API_PORT=8001 in .env)
 
 # load realistic demo data and train the models (about 2 minutes)
 docker compose exec backend python -m app.synthetic.generate --patients 30000 --days 90 --reset
 docker compose exec backend python -m app.ml.train
 ```
 Sign in at http://localhost:3000 as `admin@example.com` (everything), `staff@example.com` or
-`doctor@example.com`, with the password from `SEED_DEMO_PASSWORD`. If you changed the backend port in
-your compose file, nothing in the dashboard needs changing: it reaches the API through nginx at `/api`.
+`doctor@example.com`, with the password from `SEED_DEMO_PASSWORD`. Changing `API_PORT` only moves the
+port the API is published on; the dashboard reaches it through nginx at `/api`, so nothing else changes.
 
 The backend container creates the tables, 8 departments and three demo users
 (`admin@`, `doctor@`, `staff@example.com`). Their password is `SEED_DEMO_PASSWORD` from `.env`;
@@ -50,6 +51,10 @@ CI runs against PostgreSQL (`.github/workflows/ci.yml`). **Point `TEST_DATABASE_
 throwaway database only:** the suite drops and recreates every table. `DATABASE_URL` is
 deliberately ignored by the tests so they can never touch your real data.
 
+The PostgreSQL tests run with the database session in `Asia/Kolkata` (`PGTZ`, set in
+`tests/conftest.py`). PostgreSQL returns timezone-aware values in the session timezone, so code that
+assumes they are UTC fails here instead of passing on a UTC database and breaking elsewhere.
+
 ## Roles and permissions
 
 | Action | ADMIN | DOCTOR | STAFF |
@@ -71,7 +76,7 @@ Predictions: wait-time for any logged-in user, bed-demand for ADMIN and STAFF, m
 Documents: any logged-in user can list, search and ask; only ADMIN uploads and ingests. The assistant
 is ADMIN-only because it summarises admin-only analytics.
 
-The Day 1 rows are asserted in `tests/test_rbac.py`; Day 2 role rules in the feature test files.
+The role rules above are asserted in `tests/test_rbac.py` and in the feature test files.
 
 ## API
 
@@ -121,7 +126,6 @@ tables as the API, so every endpoint works on it. A short surge (last 4 hours, E
 included so bottleneck detection has something to find.
 
 ```bash
-docker compose up --build        # rebuild once: numpy was added in Day 3
 docker compose exec backend python -m app.synthetic.generate --patients 30000 --days 90 --reset
 # options: --seed 42  --no-surge  --reset (wipes operational data first; users are kept)
 ```
@@ -145,7 +149,7 @@ raise its own baseline). Rules (all thresholds are constants in `services/bottle
 | HIGH_OCCUPANCY | beds in use >= 90 / 94 / 97 / 100% | same |
 | BED_SHORTAGE | no free bed in a department with >= 4 beds in service | HIGH |
 
-Example from the spec: wait 51 min vs baseline 29 = +75.9% -> HIGH. Without at least 10 baseline
+Worked example: wait 51 min vs baseline 29 = +75.9% -> HIGH. Without at least 10 baseline
 samples, only the bed rules fire (no guessing). Emergency at HIGH or worse also raises
 EMERGENCY_OVERLOAD. The rules are pure functions (`evaluate`) and unit-tested.
 
@@ -174,15 +178,14 @@ role rule, the menu only hides dead ends. Screenshots are in `docs/screenshots/`
 
 ## What is verified
 
-- Backend: 200+ automated tests pass on PostgreSQL 16 and SQLite (concurrency tests need PostgreSQL),
-  lint clean, about 95% line coverage.
+- Backend: about 260 automated tests pass on PostgreSQL 16 and on SQLite (SQLite skips the 4
+  concurrency tests, which need PostgreSQL), lint clean, about 95% line coverage.
 - Frontend: unit tests for formatting and error handling, production build, and a scripted browser run
   (Playwright, real backend with the 30k-patient dataset) that signed in, opened every screen, asked the
   assistant and the policy search a question, and recorded no browser console errors. There are no
   component tests.
-- Not verified here: the Docker images and `docker compose up` (there was no Docker daemon in the build
-  environment; the Dockerfiles follow the same commands that were run by hand), a real Ollama model,
-  pgvector, and the CI workflow on GitHub.
+- Not covered by the automated tests: the Docker images and `docker compose up`, a real Ollama model,
+  and pgvector. The CI workflow only runs on GitHub.
 
 ## Machine learning
 
@@ -230,13 +233,13 @@ Numbers move a little each time the data is regenerated (the generator anchors "
 so a re-run may pick a different bed-forecast winner. Both tables come from one run of the commands above
 (`generate --patients 30000 --days 90 --reset`, then `python -m app.ml.train`, seed 42).
 
-Read these honestly. The data is synthetic, so the numbers show that the models can learn the simulator's
-patterns, not how they would do in a real hospital. Patients who left without being seen have no wait and
+What these results do and do not show. The data is synthetic, so the numbers show that the models can learn
+the simulator's patterns, not how they would do in a real hospital. Patients who left without being seen have no wait and
 are excluded from training. For beds, the four candidates are within about 0.3 beds of each other on only
-~2 weeks of test days, so which one wins is close to a coin toss. The rule (pick by validation MAE) is applied as written, and the
-fact that a plain moving average can win is a useful reminder that the simple baseline is hard to beat here.
+~2 weeks of test days, so which one wins is close to a coin toss. Selection uses validation MAE as described
+above, and that a plain moving average can win is a reminder that simple baselines are hard to beat on little data.
 
-**Cut for time:** the delay-risk classifier and XGBoost. The assistant's "patients at risk of long waits"
+**Not built:** a delay-risk classifier and XGBoost. The assistant's "patients at risk of long waits"
 answer is a plain ranking by time already waited, labelled as such.
 
 ## Policy RAG and the operations assistant
@@ -248,12 +251,12 @@ appointments, patient flow). They are ingested at container start: clean -> chun
 - **Embeddings.** Ollama (`nomic-embed-text`) when reachable, otherwise a built-in hashing embedder with
   IDF weighting. The hashing embedder matches *wording*, not meaning. Each chunk records which model embedded
   it and queries use the same model. Vectors are stored as JSON and compared in Python (fine for tens of
-  chunks); the pgvector image is already in compose for when that stops being enough. This was not
-  tested against pgvector here.
+  chunks); the pgvector image is already in compose for when that stops being enough, but nothing uses
+  pgvector yet and the tests do not exercise it.
 - **Retrieval eval** (`backend/eval/rag_eval.json`, 17 questions, built-in embedder): the right document is
   first for 13/17 (76%) and in the top 3 for 17/17. Of 3 off-topic questions, 2 are correctly rejected by the
   score threshold and 1 ("cafeteria menu") slips through, so the LLM prompt also tells the model to say when
-  the excerpts do not answer. Ollama embeddings should do better; that is untested here.
+  the excerpts do not answer. Ollama embeddings should do better, but that has not been measured.
 - **Assistant.** A rule-based router picks tools (`get_department_metrics`, `get_bottlenecks`,
   `get_bed_occupancy`, `get_forecast`, `get_patient_wait_time`, `get_longest_waiting`,
   `search_hospital_policy`). Backend code calculates every number. The LLM only writes the explanation, and
@@ -263,14 +266,14 @@ appointments, patient flow). They are ingested at container start: clean -> chun
   unavailable. Here is the calculated..." The question text is not written to the audit log.
 - **Optional LLM:** `docker compose --profile ai up -d`, then
   `docker compose exec ollama ollama pull llama3.2` and `... pull nomic-embed-text`. Without it everything
-  above still works. The sandbox this was built in has no Ollama, so the LLM happy path is tested with a
-  faked server, not a real model.
+  above still works. The tests fake the Ollama server, so the LLM happy path is checked against a stub,
+  not a real model.
 
 ## Design decisions (and why)
 
 - **Constraints live in the database, not just the API.** CHECK constraints on every status
   column, and *partial unique indexes* guaranteeing one ACTIVE admission per bed and per
-  patient. Day 2's transactional bed assignment relies on these as a backstop.
+  patient. The transactional bed assignment relies on these as a backstop.
 - **Logout actually works.** JWTs are stateless, so logout stores the token's `jti` in a
   `revoked_tokens` table, which `get_current_user` checks. Deactivating a user also kills
   their existing tokens immediately.
@@ -301,15 +304,15 @@ admission code all call `record_event`, so no path can skip validation.
 - Metrics per visit: registration wait, triage wait, doctor wait, consultation, treatment,
   total journey. Visits are split at each `ARRIVED`; an admitted visit ends at admission.
 - Queue order: EMERGENCY > HIGH > NORMAL > LOW, then earliest arrival. The wait estimate
-  is `(position // doctors_on_duty) * 15 min`, a placeholder that Day 3-4 replaces with
-  historical averages and the ML model.
+  is `(position // doctors_on_duty) * 15 min`, a simple placeholder. The ML estimate is a separate
+  endpoint (`POST /api/predictions/wait-time`).
 
 ## Bed assignment and concurrency
 
 Admission is one transaction: lock patient, lock bed (`SELECT ... FOR UPDATE`, with
 `SKIP LOCKED` for auto-assign so concurrent requests get different beds), validate the flow
 state, create the admission, mark the bed OCCUPIED, commit. Any failure rolls back all of it.
-The partial unique indexes from Day 1 are the second layer if the lock logic ever had a bug.
+The partial unique indexes are the second layer if the lock logic ever had a bug.
 
 `tests/test_concurrency.py` (runs only on PostgreSQL) fires simultaneous requests and asserts:
 
@@ -318,17 +321,15 @@ The partial unique indexes from Day 1 are the second layer if the lock logic eve
 - 1 patient, 10 beds: admitted exactly once
 - 10 simultaneous discharges of one admission: released exactly once
 
-## Roadmap
+## Next steps
 
-- [x] Day 1: setup, schema, auth/RBAC, patients/doctors/departments, CI
-- [x] Day 2: appointments, priority queue, patient-flow state machine, beds/admissions with the concurrency tests
-- [x] Day 3: synthetic data generator, analytics, bottleneck detection and alerts
-- [x] Day 4: wait-time model and bed forecast, RAG ingestion, assistant with Ollama fallback (delay-risk model cut)
-- [x] Day 5: React dashboard, Docker Compose (not run here), screenshots, final README
+- Alembic migrations in place of `create_all`.
+- A delay-risk classifier, and pgvector similarity search once the policy corpus outgrows a Python scan.
+- Make the doctor daily-capacity check race-proof (see the last limitation below).
 
-## Known limitations (so far)
+## Known limitations
 
-- Tables are created with `create_all` rather than Alembic migrations (a 5-day scope cut).
+- Tables are created with `create_all` rather than Alembic migrations.
 - Doctors can read all patients, not only their assigned ones.
 - Queue wait estimates in `GET /api/queue/...` still use a fixed 15-minute average; the ML estimate is `POST /api/predictions/wait-time`.
 - Trained models are joblib (pickle) files: only ever load files produced by your own `app.ml.train`.

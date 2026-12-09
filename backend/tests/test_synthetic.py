@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import func, select
 
+from app.core.database import as_utc
 from app.models import (
     Admission,
     Bed,
@@ -104,7 +105,7 @@ def test_realistic_patterns(populated):
     hours = Counter()
     for ts in db.scalars(select(PatientFlowEvent.timestamp).where(
             PatientFlowEvent.event_type == "QUEUED", PatientFlowEvent.department_id == ed)):
-        hours[ts.hour] += 1
+        hours[as_utc(ts).hour] += 1       # the generator's hourly curves are in UTC
     evening = sum(hours[h] for h in (17, 18, 19, 20))
     night = sum(hours[h] for h in (2, 3, 4, 5))
     assert evening > 2 * night

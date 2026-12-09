@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from app.core.database import utcnow
+from app.core.database import as_utc, utcnow
 from app.models import QueueEntry
 from app.models.enums import FlowEventType as E
 from app.models.enums import Role
@@ -233,7 +233,9 @@ def test_queued_event_creates_a_queue_entry_with_the_visit_arrival_time(
     entry = db.scalar(select(QueueEntry).where(QueueEntry.patient_id == p.id))
     assert entry.status == "WAITING" and entry.priority == "NORMAL"
     arrived = client.get(f"/api/patient-flow/{p.id}", headers=login(Role.ADMIN)).json()["visits"][0]
-    assert entry.arrival_time.replace(tzinfo=UTC).isoformat()[:19] == arrived["arrived_at"][:19]
+    # PostgreSQL returns aware datetimes in the session timezone, so convert; .replace(tzinfo=UTC)
+    # would relabel local wall-clock time as UTC.
+    assert as_utc(entry.arrival_time).isoformat()[:19] == arrived["arrived_at"][:19]
 
 
 @pytest.mark.parametrize("path", ["/api/patient-flow/1", "/api/patient-flow/1/timeline"])
