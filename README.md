@@ -168,7 +168,7 @@ Vite dev server proxies `/api` to the backend, so no CORS configuration is neede
 | Screen | Roles | What it shows |
 |---|---|---|
 | Overview | ADMIN (others get shortcuts) | The ward board: every department's wait now vs usual, queue, doctors vs usual, bed use, and the reason when something is off. Today's numbers, 7-day charts, open alerts |
-| Queues | all | Live queue per department, change priority (ADMIN/STAFF), model wait prediction per patient |
+| Queues | all; ADMIN/STAFF act, doctors move consultations | Live queue per department with Waiting and In consultation views. Add a triaged patient, change priority, assign a doctor, start and finish a consultation, mark a patient as left without being seen; model wait prediction per patient |
 | Beds | all | Every bed by ward and status; 7-day bed-demand forecast with shortage warning |
 | Patients | all; ADMIN/STAFF act | Search, journey timeline, visit timings. ADMIN/STAFF can add a patient and take the next step from the patient page (register, triage, queue, assign a doctor, consult, admit to a bed, discharge); doctors can record clinical steps |
 | Alerts | ADMIN, STAFF | Filter, acknowledge, resolve, check live data (ADMIN) |

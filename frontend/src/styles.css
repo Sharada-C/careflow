@@ -184,3 +184,6 @@ details pre { overflow: auto; max-height: 18rem; background: var(--mist); paddin
   .login-art { min-height: 14rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+
+ul.plain { list-style: none; padding: 0; margin: 0.5rem 0 0; }
+ul.plain li { justify-content: space-between; align-items: center; padding: 0.35rem 0; border-top: 1px solid var(--rule); }

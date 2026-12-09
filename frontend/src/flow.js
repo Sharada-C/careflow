@@ -69,6 +69,26 @@ export function buildActions({ current, allowedNext, role }) {
 
 // ------------------------------------------------------------------ request payloads
 
+// Buttons for one row of the Queues screen. Mirrors the server: a doctor must be assigned before a
+// consultation can start, priority and assignment are front-desk work, and the consultation itself can
+// be moved by doctors too.
+export function queueRowActions({ entry, role }) {
+  const actions = [];
+  if (entry.status === "WAITING") {
+    if (!entry.doctor_id) {
+      if (STAFF.includes(role)) actions.push({ id: "assign", label: "Assign doctor…", kind: "assign" });
+    } else if (CLINICAL.includes(role)) {
+      actions.push({ id: "start", label: "Start consultation", kind: "consult", status: "IN_CONSULTATION" });
+    }
+    if (STAFF.includes(role)) {
+      actions.push({ id: "leave", label: "Left without being seen", kind: "leave", confirm: true, danger: true });
+    }
+  } else if (entry.status === "IN_CONSULTATION" && CLINICAL.includes(role)) {
+    actions.push({ id: "finish", label: "Finish consultation", kind: "consult", status: "DONE" });
+  }
+  return actions;
+}
+
 export const eventPayload = (patientId, eventType) => ({ patient_id: patientId, event_type: eventType });
 
 export const queueAddPayload = (patientId, priority) => ({ patient_id: patientId, priority });

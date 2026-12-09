@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  admissionPayload, buildActions, latestDepartmentId, localToIso, patientPayload,
+  admissionPayload, buildActions, latestDepartmentId, localToIso, patientPayload, queueRowActions,
 } from "./flow.js";
 
 // ---------------------------------------------------------------- the real state machine
@@ -161,5 +161,30 @@ describe("patientPayload", () => {
     expect(patientPayload({
       first_name: " Asha ", last_name: "Rao ", date_of_birth: "1990-05-01", gender: "", phone: " ", blood_group: "O+",
     })).toEqual({ first_name: "Asha", last_name: "Rao", date_of_birth: "1990-05-01", blood_group: "O+" });
+  });
+});
+
+describe("queueRowActions", () => {
+  const waiting = { status: "WAITING", doctor_id: null };
+  const ids = (entry, role) => queueRowActions({ entry, role }).map((a) => a.id);
+
+  it("offers assignment, then start, to a waiting patient", () => {
+    expect(ids(waiting, "STAFF")).toEqual(["assign", "leave"]);
+    expect(ids({ ...waiting, doctor_id: 4 }, "STAFF")).toEqual(["start", "leave"]);
+  });
+  it("never offers to start a consultation before a doctor is assigned", () => {
+    for (const role of ["ADMIN", "STAFF", "DOCTOR"]) expect(ids(waiting, role)).not.toContain("start");
+  });
+  it("lets doctors move the consultation but not assign or send patients away", () => {
+    expect(ids({ ...waiting, doctor_id: 4 }, "DOCTOR")).toEqual(["start"]);
+    expect(ids({ status: "IN_CONSULTATION", doctor_id: 4 }, "DOCTOR")).toEqual(["finish"]);
+    expect(ids(waiting, "DOCTOR")).toEqual([]);
+  });
+  it("asks for confirmation before marking someone as left", () => {
+    const leave = queueRowActions({ entry: waiting, role: "STAFF" }).find((a) => a.id === "leave");
+    expect(leave).toMatchObject({ confirm: true, danger: true });
+  });
+  it("offers nothing for finished entries", () => {
+    expect(ids({ status: "DONE", doctor_id: 4 }, "ADMIN")).toEqual([]);
   });
 });

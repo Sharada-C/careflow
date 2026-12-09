@@ -158,6 +158,46 @@ try {
   check(await staffPage.locator(".notice.error").count() === 0, "no error banner after the double click");
   log("double click on a step recorded it once, with no error");
 
+  // 7b. The Queues screen: add a triaged patient, assign, consult, and mark another as left
+  const triaged = async (last) => {
+    const p = await api("/api/patients", { method: "POST", token: admin,
+      body: { first_name: "Queue", last_name: `${last}${stamp}`, date_of_birth: "1985-03-02" } });
+    for (const event_type of ["ARRIVED", "REGISTERED", "TRIAGED"]) {
+      await api("/api/patient-flow/events", { method: "POST", token: admin, body: { patient_id: p.id, event_type } });
+    }
+    return p;
+  };
+  const stays = await triaged("Stays");
+  const leaves = await triaged("Leaves");
+  await staffPage.goto(`${BASE}/queue?dept=${department.id}`);
+  await press("Add patient…");
+  await staffPage.getByLabel("Find patient").fill(`Stays${stamp}`);
+  await staffPage.getByRole("button", { name: `Add Queue Stays${stamp} to the queue` }).click();
+  await notice(/added, position \d+\./);
+  await staffPage.getByLabel("Find patient").fill(`Leaves${stamp}`);
+  await staffPage.getByRole("button", { name: `Add Queue Leaves${stamp} to the queue` }).click();
+  await notice(/Leaves.* added, position \d+\./);
+  await press("Add patient…"); // close the panel
+  const row = (last) => staffPage.getByRole("row").filter({ hasText: `${last}${stamp}` });
+  await row("Stays").getByRole("button", { name: /^Assign doctor/ }).click();
+  await row("Stays").getByLabel("Doctor").selectOption({ label: doctor.name });
+  await row("Stays").getByRole("button", { name: "Assign", exact: true }).click();
+  await notice("doctor assigned.");
+  await row("Stays").getByRole("button", { name: /^Start consultation/ }).click();
+  await notice("consultation started.");
+  await staffPage.getByRole("button", { name: "In consultation", exact: true }).click();
+  await row("Stays").getByRole("button", { name: /^Finish consultation/ }).click();
+  await notice("consultation finished.");
+  await staffPage.getByRole("button", { name: "Waiting", exact: true }).click();
+  await row("Leaves").getByRole("button", { name: /^Left without being seen/ }).click();
+  await row("Leaves").getByRole("button", { name: "Yes, confirm" }).click();
+  await notice("recorded as left without being seen.");
+  const last = async (p) => (await api(`/api/patient-flow/${p.id}`, { token: admin })).current_state;
+  check(await last(stays) === "CONSULTATION_ENDED", "the patient whose consultation finished is CONSULTATION_ENDED");
+  check(await last(leaves) === "DISCHARGED", "the patient who left is DISCHARGED");
+  check(await row("Leaves").count() === 0, "the patient who left is gone from the waiting list");
+  log("queue screen: added two patients, assigned a doctor, ran a consultation, recorded one as left");
+
   // 8. Doctors cannot take front-desk steps
   const doctorPage = await (await browser.newContext()).newPage();
   watch(doctorPage);
