@@ -5,8 +5,9 @@ Honest scope notes
   get a wait, so they are excluded from training: predictions describe patients who *are* seen.
 - Split by TIME (oldest 70% train, next 15% validation, newest 15% test). A random split would let
   the model peek at neighbouring minutes of the same busy period and overstate accuracy.
-- Candidates: a no-ML baseline (mean wait for that department and hour), linear regression and a
-  random forest. The winner is chosen on VALIDATION MAE; the TEST set is only reported.
+- Candidates: two no-ML baselines (the training median, and the mean wait for that department and
+  hour), linear regression and a random forest. The winner is chosen on VALIDATION MAE; the TEST set
+  is only reported. A model only earns its place if it beats the median baseline.
 - All features are known at the moment the patient is queued (no leakage from the future).
 """
 
@@ -150,6 +151,20 @@ def metrics(y_true, y_pred) -> dict:
             "r2": round(float(r2_score(y_true, y_pred)), 4)}
 
 
+class MedianBaseline:
+    """No-ML baseline: always predict the median wait of the TRAINING rows.
+
+    Waits are right-skewed (most patients wait a few minutes, a few wait very long). The mean is
+    pulled up by that tail, whereas the median is the constant that minimises MAE, so this is the
+    honest "do nothing clever" reference when models are compared on MAE."""
+
+    def __init__(self, median: float):
+        self.median = float(median)
+
+    def predict(self, X):
+        return np.full(len(X), self.median)
+
+
 class HistBaseline:
     """No-ML baseline: the historical mean wait for the department and hour."""
 
@@ -181,6 +196,7 @@ def train_from_rows(rows: list[Row], facts: dict | None = None, seed: int = 42) 
     Xte, yte = matrix(test_rows, dept_ids, hist)
 
     candidates = {
+        "baseline_train_median": MedianBaseline(np.median(ytr)),
         "baseline_dept_hour_mean": HistBaseline(),
         "linear_regression": LinearRegression().fit(Xtr, ytr),
         "random_forest": RandomForestRegressor(

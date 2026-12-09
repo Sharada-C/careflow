@@ -64,13 +64,30 @@ def test_time_based_split_and_model_selection():
     f = result["facts"]
     assert f["train"] + f["validation"] + f["test"] == 900
     assert f["test_from"] > T0.isoformat()
-    assert set(result["report"]) == {"baseline_dept_hour_mean", "linear_regression", "random_forest"}
+    assert set(result["report"]) == {"baseline_train_median", "baseline_dept_hour_mean",
+                                     "linear_regression", "random_forest"}
     winner = result["winner"]
     assert result["report"][winner]["validation"]["mae"] == min(
         m["validation"]["mae"] for m in result["report"].values())
     assert {"mae", "rmse", "r2"} <= set(result["report"][winner]["test"])
     assert result["report"]["random_forest"]["test"]["mae"] < \
         result["report"]["baseline_dept_hour_mean"]["test"]["mae"]
+    assert result["report"]["random_forest"]["test"]["mae"] < \
+        result["report"]["baseline_train_median"]["test"]["mae"]
+
+
+def test_median_baseline_is_the_training_median_and_scored_on_test():
+    rows = sorted(fake_rows(), key=lambda r: r.queued)
+    result = wait_model.train_from_rows(rows)
+    a, b = int(900 * wait_model.SPLIT[0]), int(900 * sum(wait_model.SPLIT))
+    train_median = float(np.median([r.wait for r in rows[:a]]))
+    test_waits = np.array([r.wait for r in rows[b:]])
+    expected_mae = round(float(np.mean(np.abs(test_waits - train_median))), 3)
+    assert result["report"]["baseline_train_median"]["test"]["mae"] == expected_mae
+    # A constant predictor can never explain more than the test mean does.
+    assert result["report"]["baseline_train_median"]["test"]["r2"] <= 0
+    model = wait_model.MedianBaseline(train_median)
+    assert set(model.predict(np.zeros((5, 3)))) == {train_median}
 
 
 def test_history_table_uses_training_rows_only():

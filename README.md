@@ -196,13 +196,24 @@ Trained files go to the `models` volume (`/srv/models`, not committed). Each run
 weekday (cyclic), weekend, patients ahead in the queue, doctors on duty, arrivals in the previous hour,
 the historical mean wait for that department and hour, department. The split is by time (oldest 70% train,
 next 15% validation, newest 15% test, ~6,000 test visits). The winner is chosen on validation MAE, never on
-the test set. Results on the 30k-patient synthetic data (test set, minutes):
+the test set. Results on the 30k-patient synthetic data (minutes):
 
-| Model | MAE | RMSE | R2 |
-|---|---:|---:|---:|
-| Baseline: mean wait for department + hour | 6.49 | 11.20 | -0.16 |
-| Linear regression | 5.16 | 9.18 | 0.22 |
-| **Random forest (selected)** | **2.62** | **6.86** | **0.57** |
+| Model | Validation MAE | Test MAE | Test RMSE | Test R2 |
+|---|---:|---:|---:|---:|
+| Baseline: always the training median (2.5 min) | 7.65 | 3.43 | 10.73 | -0.063 |
+| Baseline: mean wait for department + hour | 9.59 | 6.95 | 11.48 | -0.217 |
+| Linear regression | 7.86 | 5.35 | 9.59 | 0.151 |
+| **Random forest (selected)** | **4.59** | **2.79** | **7.68** | **0.455** |
+
+Waits are heavily right-skewed: in the training window the median wait is 2.5 min, the mean 8.8 and the
+95th percentile about 36. That makes the department-hour *mean* a poor yardstick for MAE (it predicts about
+9 min for patients who typically wait 2.5), so the fair no-ML reference is the plain median. Against it the
+random forest cuts MAE by about 19% on the test set (3.43 to 2.79) and about 40% on validation (7.65 to 4.59);
+the larger gap to the mean baseline flatters the model. The newest 15% of visits is also calmer than the
+older windows (95th-percentile wait 17.8 min against about 36), which is why every model scores a lower MAE
+on test than on validation. A constant prediction can never have a positive R2, so the median baseline's
+-0.063 is expected. The department-hour mean is negative partly because it was fitted on a busier window
+(mean wait 8.8 min) than the one it is scored on (5.1).
 
 **Bed-demand forecast.** Target: daily peak of occupied beds per department, forecast 1-7 days ahead
 (recursively), trained on occupancy fractions so small and large wards share one model. Scored on rolling
@@ -210,17 +221,18 @@ origins over validation/test days (MAE in beds, mean over horizons 1-7):
 
 | Model | Validation MAE | Test MAE |
 |---|---:|---:|
-| **Moving average (7 days, selected)** | **1.75** | 2.24 |
-| Seasonal naive (same weekday last week) | 1.96 | 2.69 |
-| Linear regression | 1.85 | 2.20 |
-| Random forest | 2.06 | 2.05 |
+| **Moving average (7 days, selected)** | **1.75** | 2.50 |
+| Seasonal naive (same weekday last week) | 1.98 | 2.62 |
+| Linear regression | 1.94 | 2.50 |
+| Random forest | 2.06 | 2.48 |
 
 Numbers move a little each time the data is regenerated (the generator anchors "now" to the moment you run it),
-so a re-run may pick a different bed-forecast winner. These are from the run used for the screenshots.
+so a re-run may pick a different bed-forecast winner. Both tables come from one run of the commands above
+(`generate --patients 30000 --days 90 --reset`, then `python -m app.ml.train`, seed 42).
 
 Read these honestly. The data is synthetic, so the numbers show that the models can learn the simulator's
 patterns, not how they would do in a real hospital. Patients who left without being seen have no wait and
-are excluded from training. For beds, the four candidates are within about 0.7 beds of each other on only
+are excluded from training. For beds, the four candidates are within about 0.3 beds of each other on only
 ~2 weeks of test days, so which one wins is close to a coin toss. The rule (pick by validation MAE) is applied as written, and the
 fact that a plain moving average can win is a useful reminder that the simple baseline is hard to beat here.
 
