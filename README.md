@@ -55,6 +55,13 @@ The PostgreSQL tests run with the database session in `Asia/Kolkata` (`PGTZ`, se
 `tests/conftest.py`). PostgreSQL returns timezone-aware values in the session timezone, so code that
 assumes they are UTC fails here instead of passing on a UTC database and breaking elsewhere.
 
+```bash
+cd frontend && npm test                  # unit tests (vitest)
+cd e2e && npm install && BASE_URL=http://localhost:3000 E2E_PASSWORD=... npm test   # browser journey
+```
+
+The browser journey needs the whole stack running; see `e2e/README.md`. It is not part of CI.
+
 ## Roles and permissions
 
 | Action | ADMIN | DOCTOR | STAFF |
@@ -163,7 +170,7 @@ Vite dev server proxies `/api` to the backend, so no CORS configuration is neede
 | Overview | ADMIN (others get shortcuts) | The ward board: every department's wait now vs usual, queue, doctors vs usual, bed use, and the reason when something is off. Today's numbers, 7-day charts, open alerts |
 | Queues | all | Live queue per department, change priority (ADMIN/STAFF), model wait prediction per patient |
 | Beds | all | Every bed by ward and status; 7-day bed-demand forecast with shortage warning |
-| Patients | all | Search, journey timeline, visit timings |
+| Patients | all; ADMIN/STAFF act | Search, journey timeline, visit timings. ADMIN/STAFF can add a patient and take the next step from the patient page (register, triage, queue, assign a doctor, consult, admit to a bed, discharge); doctors can record clinical steps |
 | Alerts | ADMIN, STAFF | Filter, acknowledge, resolve, check live data (ADMIN) |
 | Assistant | ADMIN | Ask questions; shows tools used, sources, and the calculated data |
 | Policies | all (upload/process: ADMIN) | Ask or search the policy documents |
@@ -180,7 +187,9 @@ role rule, the menu only hides dead ends. Screenshots are in `docs/screenshots/`
 
 - Backend: about 260 automated tests pass on PostgreSQL 16 and on SQLite (SQLite skips the 4
   concurrency tests, which need PostgreSQL), lint clean, about 95% line coverage.
-- Frontend: unit tests for formatting and error handling, production build, and a scripted browser run
+- Frontend: unit tests for formatting, error handling and the next-step logic (including a test that reads
+  the backend state machine so the two cannot drift apart), production build, a committed browser journey
+  (`e2e/`: new patient through to discharge, checked against the API) and an earlier scripted browser run
   (Playwright, real backend with the 30k-patient dataset) that signed in, opened every screen, asked the
   assistant and the policy search a question, and recorded no browser console errors. There are no
   component tests.

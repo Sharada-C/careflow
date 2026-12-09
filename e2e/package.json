@@ -1,0 +1,13 @@
+{
+  "name": "careflow-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Browser end-to-end checks. Separate from the frontend so the app does not depend on Playwright.",
+  "scripts": {
+    "test": "node journey.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

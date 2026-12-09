@@ -1,4 +1,5 @@
 import { Link, useParams } from "react-router-dom";
+import NextStep from "../components/NextStep.jsx";
 import { Loading, PageHead, Problem } from "../components/ui.jsx";
 import { dateTime, minutes, words } from "../format.js";
 import { useApi } from "../hooks.js";
@@ -30,6 +31,10 @@ export default function PatientDetail() {
         </div>
       )}
       <Problem error={flow.error} />
+      {p && flow.data && timeline.data && (
+        <NextStep patient={p} flow={flow.data} timeline={timeline.data}
+                  onChanged={() => { flow.reload(); timeline.reload(); }} />
+      )}
       <section className="section">
         <h2>Journey</h2>
         {timeline.loading && <Loading what="the timeline" />}

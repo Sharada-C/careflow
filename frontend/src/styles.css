@@ -130,6 +130,17 @@ td.right, th.right { text-align: right; }
 .tabs button { background: transparent; color: var(--ink); border: 1px solid var(--rule); }
 .tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
 
+/* ---------- actions and small forms ---------- */
+.next-step { margin-top: 1.5rem; display: grid; gap: 0.9rem; }
+.next-step h2 { margin: 0; }
+.next-step .actions { flex-wrap: wrap; align-items: center; }
+.confirm { display: inline-flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; font-weight: 600; }
+.stepform { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+.stepform > .notice { flex-basis: 100%; }
+.next-step .stepform { padding-top: 0.9rem; border-top: 1px solid var(--rule); }
+button.danger { background: var(--critical); }
+button.danger:hover { background: var(--critical); filter: brightness(0.88); }
+
 /* ---------- beds ---------- */
 .ward { padding: 1rem 0; border-bottom: 1px solid var(--rule); }
 .ward:last-child { border-bottom: 0; }
