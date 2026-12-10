@@ -2,7 +2,7 @@
 
 Pipeline: text -> clean -> chunk (by heading/paragraph) -> embed -> store -> cosine search.
 Embeddings live in a JSON column and similarity is computed here. With a few dozen chunks that is
-instant; at thousands of chunks, move the column to pgvector (the image is already in compose).
+instant. If the corpus grew to thousands of chunks, the next step would be pgvector; nothing here uses it.
 """
 
 from __future__ import annotations

@@ -193,8 +193,8 @@ role rule, the menu only hides dead ends. Screenshots are in `docs/screenshots/`
   (Playwright, real backend with the 30k-patient dataset) that signed in, opened every screen, asked the
   assistant and the policy search a question, and recorded no browser console errors. There are no
   component tests.
-- Not covered by the automated tests: the Docker images and `docker compose up`, a real Ollama model,
-  and pgvector. The CI workflow only runs on GitHub.
+- Not covered by the automated tests: the Docker images and `docker compose up`, and a real Ollama
+  model. The CI workflow only runs on GitHub.
 
 ## Machine learning
 
@@ -260,8 +260,8 @@ appointments, patient flow). They are ingested at container start: clean -> chun
 - **Embeddings.** Ollama (`nomic-embed-text`) when reachable, otherwise a built-in hashing embedder with
   IDF weighting. The hashing embedder matches *wording*, not meaning. Each chunk records which model embedded
   it and queries use the same model. Vectors are stored as JSON and compared in Python (fine for tens of
-  chunks); the pgvector image is already in compose for when that stops being enough, but nothing uses
-  pgvector yet and the tests do not exercise it.
+  chunks). pgvector would be the next step if the corpus grew to thousands of chunks; it is not installed
+  or used, and the database is plain PostgreSQL 16.
 - **Retrieval eval** (`backend/eval/rag_eval.json`, 17 questions, built-in embedder): the right document is
   first for 13/17 (76%) and in the top 3 for 17/17. Of 3 off-topic questions, 2 are correctly rejected by the
   score threshold and 1 ("cafeteria menu") slips through, so the LLM prompt also tells the model to say when
@@ -337,7 +337,7 @@ The partial unique indexes are the second layer if the lock logic ever had a bug
 ## Next steps
 
 - Alembic migrations in place of `create_all`.
-- A delay-risk classifier, and pgvector similarity search once the policy corpus outgrows a Python scan.
+- A delay-risk classifier, and pgvector similarity search (not installed today) once the policy corpus outgrows a Python scan.
 - Make the doctor daily-capacity check race-proof (see the last limitation below).
 
 ## Known limitations

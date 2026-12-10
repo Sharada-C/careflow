@@ -6,7 +6,8 @@ from typing import Protocol
 from app.core.database import as_utc
 from app.models.enums import Priority
 
-# Placeholder until Day 3-4 replaces it with historical averages / the ML model.
+# A fixed rule of thumb, deliberately not learned from data. The queue screen shows it next to the
+# trained model's prediction (/api/predictions/wait-time), so the two can be compared.
 DEFAULT_AVG_CONSULT_MINUTES = 15
 
 PRIORITY_RANK = {

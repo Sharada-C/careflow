@@ -8,7 +8,7 @@ from app.core.database import Base
 
 class HospitalMetric(Base):
     """One row per department per hour: the historical record that bottleneck detection,
-    doctor-utilization and (Day 4) the ML features are built from.
+    doctor-utilization and the ML features are built from.
 
     `timestamp` is the start of the hour. Point-in-time fields (queue_length, doctors_on_duty,
     occupied_beds) describe the state at that moment; arrivals / consultations / avg_wait

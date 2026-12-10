@@ -7,7 +7,7 @@ Design notes
 - Everything is UTC. A "day" is a UTC calendar day.
 - Waiting time = QUEUED -> CONSULTATION_STARTED (time in the doctor queue). Registration and
   triage waits are reported per patient by /api/patient-flow/{id}.
-- The LLM never computes any of this (Day 4): it only explains these numbers.
+- The LLM never computes any of this: it only explains these numbers.
 """
 
 from __future__ import annotations
