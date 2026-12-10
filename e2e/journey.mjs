@@ -55,7 +55,13 @@ async function signIn(page, email) {
 // ------------------------------------------------------------------ the run
 const problems = [];
 const watch = (page) => {
-  page.on("console", (m) => { if (m.type() === "error") problems.push(`console: ${m.text()}`); });
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    // Two refusals are expected here: the losing bed assignment in the race (409), and the 7-day bed
+    // forecast, which says "not enough history" on a database without the synthetic dataset.
+    if (/Failed to load resource/.test(m.text()) && /\/api\/(beds\/\d+\/assign|predictions\/bed-demand)/.test(m.location().url)) return;
+    problems.push(`console: ${m.text()}`);
+  });
   page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
 };
 
@@ -197,6 +203,70 @@ try {
   check(await last(leaves) === "DISCHARGED", "the patient who left is DISCHARGED");
   check(await row("Leaves").count() === 0, "the patient who left is gone from the waiting list");
   log("queue screen: added two patients, assigned a doctor, ran a consultation, recorded one as left");
+
+  // 7c. The Beds screen: admit from a bed, see the occupant, discharge with the admissions endpoint
+  const ready = async (last) => {
+    const p = await triaged(last);
+    const send = (event_type, extra = {}) =>
+      api("/api/patient-flow/events", { method: "POST", token: admin, body: { patient_id: p.id, event_type, ...extra } });
+    await send("QUEUED", { department_id: department.id, priority: "NORMAL" });
+    await send("DOCTOR_ASSIGNED", { department_id: department.id, doctor_id: doctor.id });
+    await send("CONSULTATION_STARTED");
+    await send("CONSULTATION_ENDED");
+    return p;
+  };
+  const bedTwo = await api("/api/beds", { method: "POST", token: admin,
+    body: { bed_number: `E2E-B-${stamp}`, department_id: department.id, bed_type: "GENERAL" } });
+  const onBed = await ready("OnBed");
+  await staffPage.goto(`${BASE}/beds`);
+  await staffPage.getByRole("button", { name: new RegExp(`^Bed ${bedTwo.bed_number}, .*free$`) }).click();
+  await staffPage.getByLabel("Find patient").fill(`OnBed${stamp}`);
+  await staffPage.getByRole("button", { name: `Select Queue OnBed${stamp}` }).click();
+  await staffPage.getByLabel("Reason (optional)").fill("e2e observation");
+  await press("Admit patient");
+  await notice(`Queue OnBed${stamp} admitted to bed ${bedTwo.bed_number}.`);
+  await staffPage.getByRole("button", { name: new RegExp(`^Bed ${bedTwo.bed_number}, .*in use$`) }).waitFor();
+  await staffPage.getByRole("link", { name: `Queue OnBed${stamp}` }).waitFor();
+  await press("Discharge patient");
+  await staffPage.getByRole("group", { name: "Confirm: Discharge patient" }).waitFor();
+  await press("Yes, confirm");
+  await notice(/discharged from bed .* The bed is free again\./);
+  check(await last(onBed) === "DISCHARGED", "discharging from the bed panel records DISCHARGED");
+  const bedNow = (await api(`/api/beds?department_id=${department.id}&size=200`, { token: admin })).items.find((b) => b.id === bedTwo.id);
+  check(bedNow.status === "AVAILABLE", "the bed is free again after discharging from the Beds screen");
+  const closedByBed = (await api(`/api/admissions?bed_id=${bedTwo.id}`, { token: admin })).items;
+  check(closedByBed.length === 1 && closedByBed[0].status === "DISCHARGED", "the admission was closed, not deleted");
+  log("beds screen: admitted into a bed, saw the occupant, discharged through the admissions endpoint");
+
+  // 7d. Two sessions race for the same free bed: exactly one wins, the other gets a clear refusal
+  const raceBed = await api("/api/beds", { method: "POST", token: admin,
+    body: { bed_number: `E2E-R-${stamp}`, department_id: department.id, bed_type: "GENERAL" } });
+  const racers = [await ready("RaceA"), await ready("RaceB")];
+  const sessions = [];
+  for (const [i, racer] of racers.entries()) {
+    const page = await (await browser.newContext()).newPage();
+    watch(page);
+    await signIn(page, "staff@example.com");
+    await page.goto(`${BASE}/beds`);
+    await page.getByRole("button", { name: new RegExp(`^Bed ${raceBed.bed_number}, .*free$`) }).click();
+    await page.getByLabel("Find patient").fill(`Race${"AB"[i]}${stamp}`);
+    await page.getByRole("button", { name: `Select Queue Race${"AB"[i]}${stamp}` }).click();
+    sessions.push({ page, racer });
+  }
+  const assignUrl = new RegExp(`/api/beds/${raceBed.id}/assign$`);
+  const outcomes = await Promise.all(sessions.map(async ({ page }) => {
+    const response = page.waitForResponse((r) => assignUrl.test(r.url()) && r.request().method() === "POST");
+    await page.getByRole("button", { name: "Admit patient", exact: true }).click();
+    return (await response).status();
+  }));
+  check(JSON.stringify([...outcomes].sort()) === JSON.stringify([201, 409]), `one 201 and one 409 (got ${outcomes})`);
+  const winnerIndex = outcomes.indexOf(201);
+  const loser = sessions[1 - winnerIndex];
+  await loser.page.locator(".next-step .notice.error").waitFor();
+  const active = (await api(`/api/admissions?bed_id=${raceBed.id}&status=ACTIVE`, { token: admin })).items;
+  check(active.length === 1 && active[0].patient_id === sessions[winnerIndex].racer.id, "the bed has exactly one active admission, for the winner");
+  check(await last(loser.racer) === "CONSULTATION_ENDED", "the loser was not admitted and is still waiting for a bed");
+  log(`bed race: sessions got ${outcomes.join(" and ")}; one patient admitted, the other untouched`);
 
   // 8. Doctors cannot take front-desk steps
   const doctorPage = await (await browser.newContext()).newPage();

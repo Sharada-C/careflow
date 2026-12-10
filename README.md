@@ -98,7 +98,7 @@ The role rules above are asserted in `tests/test_rbac.py` and in the feature tes
 | PUT | `/api/queue/{department_id}/patients/{patient_id}` | change priority, assign doctor, start/finish consultation, mark left |
 | POST/GET | `/api/beds`, GET `/api/beds/available`, PUT `/api/beds/{id}` | admin manages beds |
 | POST | `/api/beds/{id}/assign`, `/api/beds/{id}/release` | transactional |
-| POST/GET | `/api/admissions`, GET `/api/admissions/{id}` | give `bed_id`, or `department_id` (+ `bed_type`) to auto-pick |
+| POST/GET | `/api/admissions`, GET `/api/admissions/{id}` | give `bed_id`, or `department_id` (+ `bed_type`) to auto-pick; list filters `status`, `patient_id`, `department_id`, `bed_id`; responses include `patient_name` and `medical_record_number` |
 | POST | `/api/admissions/{id}/discharge` | closes admission, frees bed, records DISCHARGED |
 | GET | `/api/analytics/hospital`, `/departments`, `/waiting-times`, `/bed-occupancy`, `/patient-volume` | `?date_from=&date_to=` (inclusive UTC dates, default today, max 366 days); `granularity=day\|hour` (hour up to 14 days); `department_id` where relevant |
 | POST | `/api/analytics/snapshot` | records the current hour into `hospital_metrics` (the bottleneck baseline); call it hourly |
@@ -169,7 +169,7 @@ Vite dev server proxies `/api` to the backend, so no CORS configuration is neede
 |---|---|---|
 | Overview | ADMIN (others get shortcuts) | The ward board: every department's wait now vs usual, queue, doctors vs usual, bed use, and the reason when something is off. Today's numbers, 7-day charts, open alerts |
 | Queues | all; ADMIN/STAFF act, doctors move consultations | Live queue per department with Waiting and In consultation views. Add a triaged patient, change priority, assign a doctor, start and finish a consultation, mark a patient as left without being seen; model wait prediction per patient |
-| Beds | all | Every bed by ward and status; 7-day bed-demand forecast with shortage warning |
+| Beds | all; ADMIN/STAFF act | Every bed by ward and status; select a bed to see its occupant. ADMIN/STAFF can admit a patient into a free bed (or into any free bed of a ward) and discharge an occupant, which closes the admission, frees the bed and records DISCHARGED together. 7-day bed-demand forecast with shortage warning |
 | Patients | all; ADMIN/STAFF act | Search, journey timeline, visit timings. ADMIN/STAFF can add a patient and take the next step from the patient page (register, triage, queue, assign a doctor, consult, admit to a bed, discharge); doctors can record clinical steps |
 | Alerts | ADMIN, STAFF | Filter, acknowledge, resolve, check live data (ADMIN) |
 | Assistant | ADMIN | Ask questions; shows tools used, sources, and the calculated data |

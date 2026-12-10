@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_roles
-from app.models import Bed, Department, User
+from app.models import Bed, Department, Patient, User
 from app.models.enums import BedStatus, BedType, Role
 from app.routers.admissions import to_out
 from app.schemas.admission import AdmissionOut, BedAssign
@@ -110,7 +110,7 @@ def assign_bed(
         reason=body.admission_reason, expected_discharge=body.expected_discharge,
     )
     db.commit()
-    return to_out(admission, bed)
+    return to_out(admission, bed, db.get(Patient, admission.patient_id))
 
 
 @router.post("/{bed_id}/release", response_model=AdmissionOut)
@@ -127,4 +127,4 @@ def release_bed(
         raise BusinessError("Bed has no active admission", 409)
     admission, bed = discharge_admission(db, user, active.id)
     db.commit()
-    return to_out(admission, bed)
+    return to_out(admission, bed, db.get(Patient, admission.patient_id))

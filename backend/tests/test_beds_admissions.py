@@ -241,6 +241,39 @@ def test_admission_listing_and_get(client, login, db, department, make_patient, 
     page = client.get("/api/admissions", headers=staff, params={"status": "ACTIVE"}).json()
     assert page["total"] == 1
     assert client.get("/api/admissions", headers=staff, params={"status": "DISCHARGED"}).json()["total"] == 0
+    by_bed = client.get("/api/admissions", headers=staff, params={"bed_id": bed.id, "status": "ACTIVE"}).json()
+    assert [a["id"] for a in by_bed["items"]] == [adm["id"]]
+    assert client.get("/api/admissions", headers=staff, params={"bed_id": bed.id + 999}).json()["total"] == 0
+
+
+def test_admissions_carry_the_patient_name_and_record_number_everywhere(
+    client, login, db, department, make_patient, advance
+):
+    staff = login(Role.STAFF)
+    bed = mkbed(db, department)
+    p = make_patient()
+    advance(p.id, E.CONSULTATION_ENDED)
+    expected = {"patient_name": f"{p.first_name} {p.last_name}", "medical_record_number": p.medical_record_number}
+
+    created = client.post(f"/api/beds/{bed.id}/assign", headers=staff, json={"patient_id": p.id})
+    assert created.status_code == 201
+    adm = created.json()
+    listed = client.get("/api/admissions", headers=staff, params={"status": "ACTIVE", "department_id": department.id})
+    responses = {
+        "assign": adm,
+        "get": client.get(f"/api/admissions/{adm['id']}", headers=staff).json(),
+        "list": listed.json()["items"][0],
+        "discharge": client.post(f"/api/admissions/{adm['id']}/discharge", headers=staff).json(),
+    }
+    for name, body in responses.items():
+        assert {k: body[k] for k in expected} == expected, name
+
+    other = make_patient()
+    advance(other.id, E.CONSULTATION_ENDED)
+    client.post(f"/api/beds/{bed.id}/assign", headers=staff, json={"patient_id": other.id})
+    freed = client.post(f"/api/beds/{bed.id}/release", headers=staff).json()
+    assert freed["patient_name"] == f"{other.first_name} {other.last_name}"
+    assert freed["medical_record_number"] == other.medical_record_number
 
 
 def test_doctor_cannot_admit_or_discharge_but_can_read(client, login, db, department, make_patient, advance):

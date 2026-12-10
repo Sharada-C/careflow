@@ -24,6 +24,8 @@ class BedAssign(BaseModel):
 class AdmissionOut(BaseModel):
     id: int
     patient_id: int
+    patient_name: str
+    medical_record_number: str
     department_id: int
     bed_id: int
     bed_number: str

@@ -187,3 +187,7 @@ details pre { overflow: auto; max-height: 18rem; background: var(--mist); paddin
 
 ul.plain { list-style: none; padding: 0; margin: 0.5rem 0 0; }
 ul.plain li { justify-content: space-between; align-items: center; padding: 0.35rem 0; border-top: 1px solid var(--rule); }
+button.bed { padding: 0; min-width: 0; display: block; }
+button.bed.OCCUPIED:hover { background: var(--tide-deep); }
+button.bed.AVAILABLE:hover { background: var(--mist); }
+button.bed[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }

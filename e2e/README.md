@@ -6,7 +6,9 @@ Drives the real dashboard in Chromium against a running backend. It is not part 
 `journey.mjs` walks one patient through the UI (new patient, start visit, register, triage, queue,
 assign a doctor, consult, admit to a bed, discharge), then checks the result through the API: the
 admission is closed, the bed is free again and the timeline is complete and in order. It also drives the
-Queues screen (add, assign, consult, left without being seen) and checks
+Queues screen (add, assign, consult, left without being seen) and the Beds screen (admit into a bed,
+see the occupant, discharge), and has two browser sessions race for the same free bed (exactly one
+admission, the other refused with a 409). It also checks
 that a double click records a step once and that a doctor cannot take front-desk steps. It fails on
 any browser console error.
 

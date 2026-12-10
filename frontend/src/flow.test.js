@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  admissionPayload, buildActions, latestDepartmentId, localToIso, patientPayload, queueRowActions,
+  admissionPayload, buildActions, latestDepartmentId, localToIso, patientPayload, queueRowActions, bedActions, bedAssignPayload,
 } from "./flow.js";
 
 // ---------------------------------------------------------------- the real state machine
@@ -186,5 +186,30 @@ describe("queueRowActions", () => {
   });
   it("offers nothing for finished entries", () => {
     expect(ids({ status: "DONE", doctor_id: 4 }, "ADMIN")).toEqual([]);
+  });
+});
+
+describe("bed actions and payloads", () => {
+  const NOW = Date.parse("2026-12-10T10:00:00Z");
+  it("offers admit on a free bed and discharge on an occupied one, to front-desk roles only", () => {
+    expect(bedActions({ bed: { status: "AVAILABLE" }, role: "STAFF" }).map((a) => a.id)).toEqual(["admit"]);
+    expect(bedActions({ bed: { status: "OCCUPIED" }, role: "ADMIN" }).map((a) => a.id)).toEqual(["discharge"]);
+    expect(bedActions({ bed: { status: "OCCUPIED" }, role: "DOCTOR" })).toEqual([]);
+    expect(bedActions({ bed: { status: "AVAILABLE" }, role: "DOCTOR" })).toEqual([]);
+  });
+  it("offers nothing on reserved or out-of-service beds", () => {
+    for (const status of ["RESERVED", "MAINTENANCE"]) expect(bedActions({ bed: { status }, role: "ADMIN" })).toEqual([]);
+  });
+  it("confirms before discharging", () => {
+    expect(bedActions({ bed: { status: "OCCUPIED" }, role: "STAFF" })[0]).toMatchObject({ confirm: true, danger: true });
+  });
+  it("builds the assign body without bed or department", () => {
+    expect(bedAssignPayload({ patientId: 7 }, NOW)).toEqual({ patient_id: 7 });
+    expect(bedAssignPayload({ patientId: 7, reason: "  chest pain ", expectedDischarge: "2099-01-01T10:00" }, NOW))
+      .toMatchObject({ patient_id: 7, admission_reason: "chest pain" });
+  });
+  it("requires a patient and a future discharge time", () => {
+    expect(() => bedAssignPayload({}, NOW)).toThrow("Choose a patient.");
+    expect(() => bedAssignPayload({ patientId: 1, expectedDischarge: "2000-01-01T10:00" }, NOW)).toThrow("future");
   });
 });

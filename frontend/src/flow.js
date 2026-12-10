@@ -143,3 +143,26 @@ export function patientPayload(form) {
   }
   return body;
 }
+
+/** Body for POST /api/beds/{id}/assign (the bed is in the URL, so no bed or department here). */
+export function bedAssignPayload({ patientId, reason, expectedDischarge }, now = Date.now()) {
+  if (!patientId) throw new Error("Choose a patient.");
+  const body = { patient_id: patientId };
+  const text = (reason || "").trim();
+  if (text) body.admission_reason = text;
+  const when = localToIso(expectedDischarge, now);
+  if (when) body.expected_discharge = when;
+  return body;
+}
+
+/** What can be done with one bed. Only front-desk roles act; everyone else just looks. */
+export function bedActions({ bed, role }) {
+  if (!STAFF.includes(role)) return [];
+  if (bed.status === "AVAILABLE") return [{ id: "admit", label: "Admit patient here" }];
+  if (bed.status === "OCCUPIED") return [{ id: "discharge", label: "Discharge patient", confirm: true, danger: true }];
+  return [];
+}
+
+export const BED_STATUS_LABEL = {
+  AVAILABLE: "free", OCCUPIED: "in use", RESERVED: "reserved", MAINTENANCE: "out of service",
+};
