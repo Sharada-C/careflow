@@ -193,8 +193,8 @@ role rule, the menu only hides dead ends. Screenshots are in `docs/screenshots/`
   (Playwright, real backend with the 30k-patient dataset) that signed in, opened every screen, asked the
   assistant and the policy search a question, and recorded no browser console errors. There are no
   component tests.
-- Not covered by the automated tests: the Docker images and `docker compose up`, and a real Ollama
-  model. The CI workflow only runs on GitHub.
+- Not covered by the automated tests: a real Ollama model. The Docker Compose stack
+  (`docker compose up --build`) was checked by hand, not by a test. The CI workflow only runs on GitHub.
 
 ## Machine learning
 
