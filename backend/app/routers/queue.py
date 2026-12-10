@@ -8,6 +8,7 @@ from app.models import Department, Doctor, Patient, QueueEntry, User
 from app.models.enums import AvailabilityStatus, QueueStatus, Role
 from app.models.enums import FlowEventType as E
 from app.schemas.queue import QueueAdd, QueueItem, QueueUpdate, QueueView
+from app.services.audit import log_action
 from app.services.errors import BusinessError
 from app.services.patient_flow import record_event
 from app.services.queue_service import DEFAULT_AVG_CONSULT_MINUTES, estimate_wait_minutes, order_queue
@@ -142,6 +143,13 @@ def update_queue_entry(
     if body.priority is not None:
         if entry.status != QueueStatus.WAITING.value:
             raise BusinessError("Priority can only change while the patient is waiting", 409)
+        if entry.priority != body.priority.value:
+            # Priority decides who is seen first and is not a flow event, so it is audited here.
+            log_action(
+                db, user, "CHANGE_QUEUE_PRIORITY", "queue_entry", entry.id,
+                {"patient_id": patient_id, "department_id": department_id,
+                 "from": entry.priority, "to": body.priority.value},
+            )
         entry.priority = body.priority.value
     if body.doctor_id is not None:
         record_event(db, patient_id, E.DOCTOR_ASSIGNED, department_id=department_id, doctor_id=body.doctor_id)

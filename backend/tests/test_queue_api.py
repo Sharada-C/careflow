@@ -50,6 +50,39 @@ def test_emergency_patient_jumps_the_queue(client, login, make_patient, advance,
     assert _queue(client, h, department)["entries"][0]["patient_id"] == second.id
 
 
+def test_priority_changes_are_audited(client, login, make_patient, advance, department, db):
+    from sqlalchemy import select
+
+    from app.models import AuditLog
+
+    h = login(Role.STAFF)
+    p = make_patient()
+    advance(p.id, E.QUEUED, priority="NORMAL")
+    url = f"/api/queue/{department.id}/patients/{p.id}"
+    assert client.put(url, headers=h, json={"priority": "EMERGENCY"}).status_code == 200
+    assert client.put(url, headers=h, json={"priority": "EMERGENCY"}).status_code == 200  # no change
+    rows = db.scalars(select(AuditLog).where(AuditLog.action == "CHANGE_QUEUE_PRIORITY")).all()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.user_id is not None and row.entity == "queue_entry"
+    assert row.details == {
+        "patient_id": p.id, "department_id": department.id, "from": "NORMAL", "to": "EMERGENCY",
+    }
+
+
+def test_refused_priority_change_is_not_audited(client, login, make_patient, advance, department, db):
+    from sqlalchemy import select
+
+    from app.models import AuditLog
+
+    p = make_patient()
+    advance(p.id, E.CONSULTATION_STARTED)
+    r = client.put(f"/api/queue/{department.id}/patients/{p.id}", headers=login(Role.STAFF),
+                   json={"priority": "EMERGENCY"})
+    assert r.status_code == 409
+    assert db.scalars(select(AuditLog).where(AuditLog.action == "CHANGE_QUEUE_PRIORITY")).all() == []
+
+
 def test_add_to_queue_via_endpoint(client, login, make_patient, advance, department):
     h = login(Role.STAFF)
     p = make_patient()

@@ -269,7 +269,10 @@ appointments, patient flow). They are ingested at container start: clean -> chun
 - **Assistant.** A rule-based router picks tools (`get_department_metrics`, `get_bottlenecks`,
   `get_bed_occupancy`, `get_forecast`, `get_patient_wait_time`, `get_longest_waiting`,
   `search_hospital_policy`). Backend code calculates every number. The LLM only writes the explanation, and
-  any number in its answer that is not in the tool output makes the answer be discarded. Failure handling:
+  every number in its answer (digits, or spelled out from "two") must appear in the tool output, otherwise the
+  answer is discarded and the calculated text is shown. Small numbers are not exempt, rounding is allowed, and
+  dates are ignored. This is a check for *invented* figures, not for correctness: a real figure attached to
+  the wrong department or metric would pass, and the word "one" is not checked. Failure handling:
   Ollama down, timeout, malformed JSON (fence/prose recovery plus one retry), empty retrieval, missing model
   or data. Each case returns calculated text instead of an error, e.g. "AI explanation is currently
   unavailable. Here is the calculated..." The question text is not written to the audit log.
@@ -290,7 +293,8 @@ appointments, patient flow). They are ingested at container start: clean -> chun
   401, and a dummy hash is verified for unknown emails so response time doesn't leak either.
 - **Secrets only from the environment.** `DATABASE_URL` and `JWT_SECRET` have no defaults; the
   app refuses to start without them.
-- **Audit log stores ids, never patient data.** Verified by a test.
+- **Audit log stores ids, never patient data.** Verified by a test. Queue priority changes are audited
+  too (who, which entry, from and to), because priority decides who is seen first and is not a flow event.
 - **Internal errors are never exposed.** Unhandled exceptions return a generic 500; database
   conflicts return 409.
 - **Timestamps are timezone-aware UTC.**

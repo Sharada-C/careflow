@@ -6,8 +6,10 @@
 Guard rails
 - The router is rule-based on purpose: it is deterministic, testable, and cannot be talked into
   calling a tool it should not.
-- The LLM sees only the facts the tools returned. Any number in its answer that is not among the
-  facts is rejected and the deterministic text is used instead, so it cannot invent metrics.
+- The LLM sees only the facts the tools returned. Every number in its answer (digits or spelled out
+  from "two" up) must appear among the facts, otherwise the answer is rejected and the deterministic
+  text is used instead. This catches invented figures. It cannot tell whether a real figure is
+  attached to the right thing, and it does not check dates or the word "one".
 - Every tool failure becomes a {"error": ...} entry, never an exception.
 - No patient names or contact details ever enter the prompt: tools return ids and numbers only.
 """
@@ -263,22 +265,56 @@ def fallback_text(facts: dict) -> str:
     return "\n".join(lines)
 
 
-_NUM = re.compile(r"\d+(?:\.\d+)?")
+_NUM = re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?")
+_LIST_MARKER = re.compile(r"(?m)^\s*\d+[.)]\s+")
+_WORDS = {
+    "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+    "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40,
+    "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100,
+}
+_WORD_RE = re.compile(r"\b(" + "|".join(_WORDS) + r")\b", re.IGNORECASE)
+
+
+def _forms(value: float) -> set[str]:
+    return {f"{value:g}", f"{round(value)}", f"{value:.1f}"}
+
+
+def _fact_numbers(node, found: set[str]) -> None:
+    """Numbers the tools produced: numeric values, and numbers inside text such as policy excerpts.
+
+    Digits inside ISO dates and times are skipped, so "2026-12-10" does not make 12 or 10 look real.
+    """
+    if isinstance(node, bool) or node is None:
+        return
+    if isinstance(node, (int, float)):
+        found.update(_forms(float(node)))
+    elif isinstance(node, str):
+        for token in _NUM.findall(_ISO_DATE.sub(" ", node)):
+            found.update(_forms(float(token)) | {token})
+    elif isinstance(node, dict):
+        for value in node.values():
+            _fact_numbers(value, found)
+    elif isinstance(node, (list, tuple)):
+        for value in node:
+            _fact_numbers(value, found)
+    else:
+        _fact_numbers(str(node), found)
 
 
 def ungrounded_numbers(answer: str, facts: dict) -> list[str]:
-    """Numbers in the answer that appear nowhere in the facts (small counts 0-10 are allowed)."""
-    known = set()
-    for token in _NUM.findall(json.dumps(facts, default=str)):
-        value = float(token)
-        known.update({token, f"{value:g}", f"{round(value)}", f"{value:.1f}"})
-    bad = []
-    for token in _NUM.findall(answer):
-        value = float(token)
-        if value <= 10 and value == int(value):
-            continue
-        if token not in known and f"{value:g}" not in known and f"{round(value)}" not in known:
-            bad.append(token)
+    """Numbers in the answer that appear nowhere in the facts.
+
+    No number is exempt, small ones included ("9 doctors" fails when the data says 3). List markers
+    ("1.") and ISO dates are ignored. A figure may be rounded ("52" for 51.6). Spelled-out numbers
+    from "two" up are checked too; "one" is not, because it is ordinary prose ("no one", "one of").
+    """
+    known: set[str] = set()
+    _fact_numbers(facts, known)
+    text = _ISO_DATE.sub(" ", _LIST_MARKER.sub("", answer))
+    bad = [t for t in _NUM.findall(text) if not (_forms(float(t)) | {t}) & known]
+    bad += [w.lower() for w in _WORD_RE.findall(text) if not _forms(float(_WORDS[w.lower()])) & known]
     return bad
 
 

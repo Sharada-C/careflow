@@ -98,9 +98,42 @@ def test_invented_numbers_are_rejected(surge, monkeypatch):
 
 
 def test_ungrounded_number_helper():
-    facts = {"x": {"wait": 51.0, "pct": 75.9, "n": 54}}
+    facts = {"x": {"wait": 51.0, "pct": 75.9, "n": 54, "doctors": 3}}
     assert a.ungrounded_numbers("Wait is 51 min, +75.9%, 54 patients, 3 doctors", facts) == []
     assert a.ungrounded_numbers("Wait is 52 min", facts) == ["52"]
+
+
+def test_small_numbers_are_checked_too():
+    facts = {"x": {"doctors": 3, "queue": 8}}
+    assert a.ungrounded_numbers("There are 9 doctors for 8 patients", facts) == ["9"]
+    assert a.ungrounded_numbers("There are 3 doctors for 8 patients", facts) == []
+    assert a.ungrounded_numbers("There are 0 beds", facts) == ["0"]
+
+
+def test_spelled_out_numbers_are_checked():
+    facts = {"x": {"doctors": 3}}
+    assert a.ungrounded_numbers("Seven doctors are on duty", facts) == ["seven"]
+    assert a.ungrounded_numbers("Three doctors are on duty", facts) == []
+    assert a.ungrounded_numbers("No one is waiting, one of them is critical", facts) == []
+
+
+def test_date_fragments_do_not_ground_numbers():
+    facts = {"x": {"as_of": "2026-12-10T09:30:00+05:30", "queue": 8}}
+    assert a.ungrounded_numbers("12 patients are waiting", facts) == ["12"]
+    assert a.ungrounded_numbers("As of 2026-12-10T09:30:00+05:30, 8 patients wait", facts) == []
+
+
+def test_rounding_and_list_markers_are_allowed():
+    facts = {"x": {"wait": 51.6, "policy": "Escalate after 30 minutes."}}
+    assert a.ungrounded_numbers("About 52 minutes; policy says 30 minutes.", facts) == []
+    assert a.ungrounded_numbers("1. Check the queue\n2. Escalate after 30 minutes", facts) == []
+    assert a.ungrounded_numbers("Waits are 99 minutes.", facts) == ["99"]
+
+
+def test_a_real_figure_on_the_wrong_thing_is_not_caught():
+    # Documented limit: the check looks for invented figures, not for real ones used wrongly.
+    facts = {"x": {"emergency_wait": 51, "cardiology_wait": 12}}
+    assert a.ungrounded_numbers("Cardiology waits 51 minutes.", facts) == []
 
 
 def test_malformed_llm_output_falls_back(surge, monkeypatch):
